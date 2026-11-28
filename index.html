@@ -129,7 +129,7 @@ function owner() {
   const pn = el("input", { placeholder: "اسم الصنف" }), pp = el("input", { placeholder: "السعر", type: "number" }), pc = el("input", { placeholder: "القسم (فساتين، أحذية…)" });
   const q = el("div", { id: "qr" });
   const top = el("div", { className: "c" }, el("h2", { textContent: "رمز QR للمحل" }), q, el("div", { className: "mu", textContent: "اطبعه وعلّقه، الزبون يمسحه ويسجل" }));
-  try { new QRCode(q, { text: location.href.split("#")[0], width: 180, height: 180 }); } catch (_) {}
+  try { new QRCode(q, { text:location.origin + location.pathname , width: 180, height: 180 }); } catch (_) {}
   const drawList = () => {
     list.textContent = "";
     const s = search.value.trim();
@@ -159,9 +159,7 @@ function owner() {
   watchProducts(drawProds);
 }
 
-const route = () => location.hash === "#admin" ? (auth.currentUser ? owner() : login()) : customer();
-onAuthStateChanged(auth, () => route());
-window.addEventListener("hashchange", route);
+const route = () => (location.hash === "#admin" || location.search.includes("admin")) ? (auth.currentUser ? owner() : login()) : customer();
 </script>
 </body>
 </html>
