@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#b0446b">
+<title>بيوتي</title>
+<style>
+:root{--bg:#faf6f1;--card:#fff;--tx:#2b2320;--mu:#8a7a70;--ac:#b0446b;--ln:#eadfd6}
+@media (prefers-color-scheme:dark){:root{--bg:#1b1617;--card:#272022;--tx:#f3e9e4;--mu:#a8978f;--ac:#e07a9f;--ln:#3a2f31}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:Tahoma,Arial,sans-serif;padding:16px;max-width:560px;margin-inline:auto}
+h1{font-size:22px;margin:8px 0 14px}h2{font-size:17px;margin:18px 0 8px}
+.c{background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:16px;margin-bottom:12px}
+input{width:100%;padding:12px;margin:6px 0;border:1px solid var(--ln);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit}
+button{background:var(--ac);color:#fff;border:0;border-radius:10px;padding:11px 16px;font:inherit;cursor:pointer}
+button.s{background:transparent;color:var(--ac);border:1px solid var(--ac);padding:6px 10px;font-size:13px}
+.big{font-size:40px;font-weight:700;color:var(--ac)}
+.bar{height:12px;background:var(--ln);border-radius:8px;overflow:hidden;margin:10px 0}
+.bar i{display:block;height:100%;background:var(--ac)}
+.mu{color:var(--mu);font-size:14px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--ln)}
+.row:first-child{border-top:0}
+#qr{display:flex;justify-content:center;padding:10px;background:#fff;border-radius:12px;width:max-content;margin:8px auto}
+</style>
+</head>
+<body>
+<h1 id="ttl"></h1>
+<div id="app" class="mu">جاري التحميل…</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, onSnapshot, increment } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCPmQEhz1gbOYf2A45DQNXLOEie8Bx0xy0",
+  authDomain: "beauti-4de9f.firebaseapp.com",
+  projectId: "beauti-4de9f",
+  storageBucket: "beauti-4de9f.firebasestorage.app",
+  messagingSenderId: "21038347871",
+  appId: "1:21038347871:web:6df3a2067ac36d64cb8dea"
+};
+const SHOP_NAME = "بيوتي", POINT_IQD = 5000, GOAL = 200;
+
+const fb = initializeApp(firebaseConfig), db = getFirestore(fb), auth = getAuth(fb);
+const app = document.getElementById("app");
+document.getElementById("ttl").textContent = SHOP_NAME;
+let products = [], members = [], unsubs = [];
+
+const el = (t, p, ...k) => { const e = document.createElement(t); Object.assign(e, p || {}); k.flat().forEach(x => e.append(x)); return e; };
+const fmt = n => Number(n || 0).toLocaleString("en-US");
+const pts = m => Math.floor((m.spent || 0) / POINT_IQD) - (m.redeemed || 0) * GOAL;
+const normPhone = s => s.replace(/[^0-9]/g, "");
+const stop = () => { unsubs.forEach(u => u()); unsubs = []; };
+
+function productsBox(canEdit) {
+  const box = el("div", { className: "c" });
+  if (!products.length) box.append(el("div", { className: "mu", textContent: "لا توجد أصناف بعد" }));
+  [...new Set(products.map(p => p.cat || "عام"))].forEach(cat => {
+    box.append(el("h2", { textContent: cat }));
+    products.filter(p => (p.cat || "عام") === cat).forEach(p => {
+      const r = el("div", { className: "row" }, el("span", { textContent: p.name }), el("span", { className: "mu", textContent: fmt(p.price) + " د.ع" }));
+      if (canEdit) r.append(el("button", { className: "s", textContent: "حذف", onclick: () => confirm("حذف الصنف؟") && deleteDoc(doc(db, "products", p.id)) }));
+      box.append(r);
+    });
+  });
+  return box;
+}
+const watchProducts = cb => unsubs.push(onSnapshot(collection(db, "products"), s => {
+  products = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.at || 0) - (b.at || 0)); cb();
+}));
+
+function customer() {
+  stop();
+  const phone = localStorage.getItem("phone");
+  if (!phone) return register();
+  let me = null;
+  const draw = () => {
+    app.textContent = "";
+    if (!me) { app.append(el("div", { className: "mu", textContent: "جاري التحميل…" })); return; }
+    const p = pts(me);
+    app.append(el("div", { className: "c" },
+      el("div", { className: "mu", textContent: "أهلاً " + me.name }),
+      el("div", { className: "big", textContent: p + " نقطة" }),
+      el("div", { className: "bar" }, Object.assign(el("i"), { style: "width:" + Math.min(100, Math.max(0, p / GOAL * 100)) + "%" })),
+      el("div", { className: "mu", textContent: p >= GOAL ? "🎁 مبروك! عندك قطعة مجانية، أخبر البائع" : "باقي " + (GOAL - p) + " نقطة للقطعة المجانية" }),
+      el("div", { className: "mu", textContent: "كل " + fmt(POINT_IQD) + " د.ع = نقطة | مشترياتك: " + fmt(me.spent) + " د.ع" })),
+      el("h2", { textContent: "أصنافنا" }), productsBox(false),
+      el("button", { className: "s", textContent: "تسجيل الخروج", onclick: () => { localStorage.removeItem("phone"); customer(); } }));
+  };
+  unsubs.push(onSnapshot(doc(db, "customers", phone), s => { me = s.exists() ? s.data() : null; if (!me) { localStorage.removeItem("phone"); return register(); } draw(); }));
+  watchProducts(draw);
+}
+
+function register() {
+  stop(); app.textContent = "";
+  const n = el("input", { placeholder: "الاسم" }), p = el("input", { placeholder: "رقم الهاتف", type: "tel", inputMode: "numeric" });
+  const msg = el("div", { className: "mu" });
+  const b = el("button", { textContent: "دخول / تسجيل", onclick: async () => {
+    const ph = normPhone(p.value), nm = n.value.trim();
+    if (ph.length < 8) return msg.textContent = "اكتب رقم هاتف صحيح";
+    b.disabled = true;
+    try {
+      const ex = await getDoc(doc(db, "customers", ph));
+      if (!ex.exists()) {
+        if (!nm) { b.disabled = false; return msg.textContent = "اكتب اسمك للتسجيل"; }
+        await setDoc(doc(db, "customers", ph), { name: nm, phone: ph, spent: 0, redeemed: 0, at: Date.now() });
+      }
+      localStorage.setItem("phone", ph); customer();
+    } catch (e) { b.disabled = false; msg.textContent = "حدث خطأ، حاول مرة أخرى"; }
+  } });
+  app.append(el("div", { className: "c" }, el("h2", { textContent: "سجّل لتبدأ بجمع النقاط 🎁" }), n, p, b, msg),
+    el("div", { className: "mu", textContent: "إذا كنت مسجلاً من قبل اكتب رقمك فقط." }));
+}
+
+function login() {
+  stop(); app.textContent = "";
+  const e = el("input", { placeholder: "البريد", type: "email" }), p = el("input", { placeholder: "كلمة السر", type: "password" });
+  const msg = el("div", { className: "mu" });
+  app.append(el("div", { className: "c" }, el("h2", { textContent: "دخول صاحب المحل" }), e, p,
+    el("button", { textContent: "دخول", onclick: () => signInWithEmailAndPassword(auth, e.value.trim(), p.value).catch(() => msg.textContent = "بيانات غير صحيحة") }), msg));
+}
+
+function owner() {
+  stop();
+  const search = el("input", { placeholder: "ابحث بالاسم أو الهاتف" });
+  const list = el("div"), prodBox = el("div");
+  const pn = el("input", { placeholder: "اسم الصنف" }), pp = el("input", { placeholder: "السعر", type: "number" }), pc = el("input", { placeholder: "القسم (فساتين، أحذية…)" });
+  const q = el("div", { id: "qr" });
+  const top = el("div", { className: "c" }, el("h2", { textContent: "رمز QR للمحل" }), q, el("div", { className: "mu", textContent: "اطبعه وعلّقه، الزبون يمسحه ويسجل" }));
+  try { new QRCode(q, { text: location.href.split("#")[0], width: 180, height: 180 }); } catch (_) {}
+  const drawList = () => {
+    list.textContent = "";
+    const s = search.value.trim();
+    members.filter(m => !s || (m.name || "").includes(s) || (m.phone || "").includes(s)).forEach(m => {
+      const amt = el("input", { type: "number", placeholder: "مبلغ الشراء", inputMode: "numeric" });
+      const box = el("div", { className: "row", style: "flex-direction:column;align-items:stretch" },
+        el("div", { style: "display:flex;justify-content:space-between" }, el("b", { textContent: m.name }), el("span", { className: "mu", textContent: m.phone })),
+        el("div", { className: "mu", textContent: pts(m) + " نقطة | مشتريات " + fmt(m.spent) + " د.ع" }),
+        el("div", { style: "display:flex;gap:6px" }, amt, el("button", { textContent: "إضافة", onclick: () => { const v = Number(amt.value); if (v > 0) { updateDoc(doc(db, "customers", m.id), { spent: increment(v) }); amt.value = ""; } } })));
+      if (pts(m) >= GOAL) box.append(el("button", { textContent: "🎁 تسليم قطعة مجانية", onclick: () => updateDoc(doc(db, "customers", m.id), { redeemed: increment(1) }) }));
+      list.append(box);
+    });
+    if (!list.children.length) list.append(el("div", { className: "mu", textContent: "لا يوجد زبائن" }));
+  };
+  const drawProds = () => { prodBox.textContent = ""; prodBox.append(productsBox(true)); };
+  search.oninput = drawList;
+  app.textContent = "";
+  app.append(top, el("div", { className: "c" }, el("h2", { textContent: "الزبائن" }), search, list),
+    el("div", { className: "c" }, el("h2", { textContent: "إضافة صنف" }), pn, pp, pc,
+      el("button", { textContent: "إضافة", onclick: async () => {
+        if (!pn.value.trim()) return;
+        await addDoc(collection(db, "products"), { name: pn.value.trim(), price: Number(pp.value) || 0, cat: pc.value.trim() || "عام", at: Date.now() });
+        pn.value = pp.value = pc.value = "";
+      } })), prodBox,
+    el("button", { className: "s", textContent: "خروج", onclick: () => signOut(auth) }));
+  unsubs.push(onSnapshot(collection(db, "customers"), s => { members = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.at || 0) - (a.at || 0)); drawList(); }));
+  watchProducts(drawProds);
+}
+
+const route = () => location.hash === "#admin" ? (auth.currentUser ? owner() : login()) : customer();
+onAuthStateChanged(auth, () => route());
+window.addEventListener("hashchange", route);
+</script>
+</body>
+</html>
