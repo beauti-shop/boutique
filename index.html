@@ -160,6 +160,8 @@ function owner() {
 }
 
 const route = () => (location.hash === "#admin" || location.search.includes("admin")) ? (auth.currentUser ? owner() : login()) : customer();
+  onAuthStateChanged(auth, () => route());
+window.addEventListener("hashchange", route);
 </script>
 </body>
 </html>
